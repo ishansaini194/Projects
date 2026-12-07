@@ -37,7 +37,9 @@ import (
 
 	demov1 "github.com/ishansaini194/custom-operator/api/v1"
 	"github.com/ishansaini194/custom-operator/internal/controller"
+
 	// +kubebuilder:scaffold:imports
+	"github.com/ishansaini194/custom-operator/internal/cloud"
 )
 
 var (
@@ -187,6 +189,14 @@ func main() {
 		Scheme: mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "webapp")
+		os.Exit(1)
+	}
+	if err := (&controller.MachineReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+		Cloud:  cloud.NewClient("http://localhost:9090"),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "machine")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder

@@ -31,8 +31,10 @@ rules:
 - apiGroups:
   - demo.ishan.dev
   resources:
-  - webapps
+  - machines
   verbs:
+  - create
+  - delete
   - get
   - list
   - patch
@@ -41,14 +43,26 @@ rules:
 - apiGroups:
   - demo.ishan.dev
   resources:
+  - machines/finalizers
   - webapps/finalizers
   verbs:
   - update
 - apiGroups:
   - demo.ishan.dev
   resources:
+  - machines/status
   - webapps/status
   verbs:
   - get
   - patch
   - update
+- apiGroups:
+  - demo.ishan.dev
+  resources:
+  - webapps
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
