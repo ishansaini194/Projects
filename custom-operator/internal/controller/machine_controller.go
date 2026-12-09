@@ -10,12 +10,16 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
+
+const machineFinalizer = "demo.example.com/machine-cleanup"
 
 // Cloud defines the external cloud operations required by the controller.
 type Cloud interface {
 	Create(ctx context.Context, name, size, os string) (*cloud.Machine, error)
 	Get(ctx context.Context, id string) (*cloud.Machine, error)
+	Delete(ctx context.Context, id string) error
 }
 
 // MachineReconciler reconciles a Machine object.
@@ -33,6 +37,18 @@ func (r *MachineReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	var m demov1.Machine
 	if err := r.Get(ctx, req.NamespacedName, &m); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	// 1. Handle deletion before normal reconciliation.
+	if !m.DeletionTimestamp.IsZero() {
+		return r.handleDeletion(ctx, &m)
+	}
+	// 2. Ensure finalizer exists before creating external resources.
+	if !controllerutil.ContainsFinalizer(&m, machineFinalizer) {
+		controllerutil.AddFinalizer(&m, machineFinalizer)
+
+		if err := r.Update(ctx, &m); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	// 1. No ID recorded: create exactly once, then save the ID.
@@ -95,4 +111,22 @@ func (r *MachineReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&demov1.Machine{}).
 		Named("machine").
 		Complete(r)
+}
+
+func (r *MachineReconciler) handleDeletion(ctx context.Context, m *demov1.Machine) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(m, machineFinalizer) {
+		return ctrl.Result{}, nil
+	}
+
+	// Delete the external machine if we have its ID.
+	if id := m.Status.MachineID; id != "" {
+		if err := r.Cloud.Delete(ctx, id); err != nil &&
+			!errors.Is(err, cloud.ErrNotFound) {
+			return ctrl.Result{}, err
+		}
+	}
+
+	// External cleanup succeeded; allow Kubernetes to finish deletion.
+	controllerutil.RemoveFinalizer(m, machineFinalizer)
+	return ctrl.Result{}, r.Update(ctx, m)
 }

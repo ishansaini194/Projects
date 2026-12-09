@@ -98,3 +98,28 @@ func (c *Client) Get(ctx context.Context, id string) (*Machine, error) {
 
 	return &machine, nil
 }
+
+func (c *Client) Delete(ctx context.Context, id string) error {
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodDelete, c.BaseURL+"/machines/"+id, nil,
+	)
+	if err != nil {
+		return err
+	}
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
+
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("cloud delete failed: HTTP %d", resp.StatusCode)
+	}
+
+	return nil
+}
